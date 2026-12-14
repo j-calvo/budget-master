@@ -221,11 +221,11 @@ export default function QuickAddTransaction() {
       {/* ── Floating Action Button ── */}
       <button
         onClick={handleOpen}
-        className="fixed z-50 group"
+        className="fixed z-50 group fab-btn-position"
         style={{
           /* Mobile: above the bottom nav bar. Desktop: bottom-right corner */
-          bottom: 'max(calc(6rem + 1.5rem + 12px), env(safe-area-inset-bottom, 0px) + 7.5rem)',
-          right: '1.25rem',
+          bottom: 'calc(max(1rem, env(safe-area-inset-bottom, 0px)) + 5.25rem)',
+          right: 'max(1.25rem, env(safe-area-inset-right, 0px))',
         }}
         aria-label={t('Add Transaction')}
       >
@@ -255,7 +255,7 @@ export default function QuickAddTransaction() {
           <div className="absolute inset-0 bg-brand-900/80 backdrop-blur-md" onClick={handleClose} />
           
           {/* Modal Sheet */}
-          <div className="relative w-full sm:max-w-md sm:mx-4 glass-card shadow-2xl border-white/10 overflow-hidden animate-in slide-in-from-bottom-4 duration-300 sm:rounded-2xl rounded-t-2xl rounded-b-none sm:rounded-b-2xl">
+          <div className="relative w-full sm:max-w-md sm:mx-4 max-h-[90dvh] overflow-y-auto glass-card shadow-2xl border-white/10 animate-in slide-in-from-bottom-4 duration-300 sm:rounded-2xl rounded-t-2xl rounded-b-none sm:rounded-b-2xl">
             {/* Gold accent */}
             <div className="absolute top-0 right-0 w-40 h-40 bg-gold-500/10 rounded-full blur-3xl -z-10 mix-blend-screen" />
 
@@ -272,7 +272,7 @@ export default function QuickAddTransaction() {
             )}
 
             {/* Header */}
-            <div className="flex items-center justify-between px-6 pt-6 pb-2">
+            <div className="flex items-center justify-between px-safe-modal pt-6 pb-2">
               <div>
                 <h2 className="text-xl font-serif text-white tracking-wide">{t('Quick Add')}</h2>
                 <p className="text-[11px] text-slate-500 uppercase tracking-widest mt-0.5">{t('New Transaction')}</p>
@@ -283,11 +283,11 @@ export default function QuickAddTransaction() {
             </div>
 
             {!hasSource ? (
-              <div className="px-6 py-12 text-center">
+              <div className="px-safe-modal py-12 text-center">
                 <p className="text-sm text-rose-400 bg-rose-500/10 px-4 py-3 rounded-xl border border-rose-500/20">{t('Add an account or card first')}</p>
               </div>
             ) : (
-              <form onSubmit={handleSubmit} className="px-6 pb-6 pt-2 space-y-4">
+              <form onSubmit={handleSubmit} className="px-safe-modal pb-[max(1.5rem,env(safe-area-inset-bottom,0px))] sm:pb-6 pt-2 space-y-4">
                 {/* Type toggle */}
                 <div className="flex bg-brand-900/60 p-1 rounded-lg border border-brand-600/50 gap-1">
                   <button 

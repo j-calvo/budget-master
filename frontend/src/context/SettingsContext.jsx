@@ -1,6 +1,7 @@
 import React, { createContext, useState, useEffect, useContext } from 'react';
 import api from '../api';
 import i18n from '../i18n';
+import { syncThemeColorMeta } from '../lib/themeColor';
 
 const SettingsContext = createContext();
 
@@ -37,11 +38,9 @@ export function SettingsProvider({ children }) {
   }, [settings.fontFamily]);
 
   useEffect(() => {
-    if (settings.theme) {
-      document.documentElement.setAttribute('data-theme', settings.theme);
-    } else {
-      document.documentElement.setAttribute('data-theme', 'emerald');
-    }
+    const activeTheme = settings.theme || 'emerald';
+    document.documentElement.setAttribute('data-theme', activeTheme);
+    syncThemeColorMeta(activeTheme);
   }, [settings.theme]);
 
   useEffect(() => {
