@@ -272,7 +272,7 @@ export default function QuickAddTransaction() {
             )}
 
             {/* Header */}
-            <div className="flex items-center justify-between px-6 pt-6 pb-2">
+            <div className="flex items-center justify-between px-safe-modal pt-6 pb-2">
               <div>
                 <h2 className="text-xl font-serif text-white tracking-wide">{t('Quick Add')}</h2>
                 <p className="text-[11px] text-slate-500 uppercase tracking-widest mt-0.5">{t('New Transaction')}</p>
@@ -283,11 +283,11 @@ export default function QuickAddTransaction() {
             </div>
 
             {!hasSource ? (
-              <div className="px-6 py-12 text-center">
+              <div className="px-safe-modal py-12 text-center">
                 <p className="text-sm text-rose-400 bg-rose-500/10 px-4 py-3 rounded-xl border border-rose-500/20">{t('Add an account or card first')}</p>
               </div>
             ) : (
-              <form onSubmit={handleSubmit} className="px-6 pb-[max(1.5rem,env(safe-area-inset-bottom,0px))] sm:pb-6 pt-2 space-y-4">
+              <form onSubmit={handleSubmit} className="px-safe-modal pb-[max(1.5rem,env(safe-area-inset-bottom,0px))] sm:pb-6 pt-2 space-y-4">
                 {/* Type toggle */}
                 <div className="flex bg-brand-900/60 p-1 rounded-lg border border-brand-600/50 gap-1">
                   <button 

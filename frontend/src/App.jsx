@@ -36,7 +36,7 @@ function Sidebar({ onClose }) {
   const { logout } = useAuth();
 
   return (
-    <div className="flex flex-col w-64 glass-panel h-full text-slate-300 border-r border-brand-600/30 pt-safe">
+    <div className="flex flex-col w-full glass-panel h-full text-slate-300 border-r border-brand-600/30 pt-safe pl-safe-sidebar">
       <div className="px-6 md:px-8 mt-6 md:mt-8 mb-6 md:mb-10 flex items-center gap-4 font-serif font-bold tracking-tight text-xl md:text-2xl shrink-0">
         <div className="w-10 h-10 md:w-11 md:h-11 rounded-xl bg-brand-900/50 border border-brand-600/50 flex items-center justify-center shadow-[0_0_15px_rgba(212,175,55,0.1)] p-2">
           <img src="/logo.svg" alt="Budget Master" className="w-full h-full object-contain drop-shadow-[0_0_5px_rgba(212,175,55,0.5)]" />
@@ -145,7 +145,7 @@ function GlobalHeader({ onMenuClick }) {
   }
 
   return (
-    <header className="sticky top-0 z-40 md:mb-6 mb-4 glass-panel border-b border-brand-600/30 pt-safe">
+    <header className="sticky top-0 z-40 md:mb-6 mb-4 glass-panel border-b border-brand-600/30 pt-safe px-safe-header">
       <div className="flex items-center justify-between px-6 py-4 md:px-10">
         <div className="flex items-center gap-4">
           <button 
@@ -184,13 +184,13 @@ function Layout({ children }) {
         onClick={() => setIsSidebarOpen(false)}
       />
       
-      <div className={`fixed inset-y-0 left-0 z-50 w-64 transform transition-transform duration-300 ease-in-out md:translate-x-0 md:static ${isSidebarOpen ? 'translate-x-0' : '-translate-x-full'}`}>
+      <div className={`fixed inset-y-0 left-0 z-50 w-[calc(16rem+env(safe-area-inset-left,0px))] shrink-0 transform transition-transform duration-300 ease-in-out md:translate-x-0 md:static ${isSidebarOpen ? 'translate-x-0' : '-translate-x-full'}`}>
         <Sidebar onClose={() => setIsSidebarOpen(false)} />
       </div>
 
-      <div className="flex-1 flex flex-col main-pb-safe md:pb-0 min-w-0 w-full overflow-hidden">
+      <div className="flex-1 flex flex-col main-pb-safe md:pb-0 min-w-0 w-full overflow-x-clip">
         <GlobalHeader onMenuClick={() => setIsSidebarOpen(true)} />
-        <main className="flex-1 px-4 md:px-10 max-w-7xl mx-auto w-full overflow-y-auto overflow-x-hidden">
+        <main className="flex-1 px-safe-main md:pl-[max(2.5rem,env(safe-area-inset-left,0px))] md:pr-[max(2.5rem,env(safe-area-inset-right,0px))] max-w-7xl mx-auto w-full overflow-y-auto overflow-x-hidden">
           {children}
         </main>
       </div>
