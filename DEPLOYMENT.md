@@ -235,3 +235,23 @@ To bind the app to a custom domain (e.g., `budget.yourdomain.com`) permanently:
    sudo cloudflared service install
    sudo cloudflared service start
    ```
+
+---
+
+## Install on iPhone (PWA)
+
+Budget Master supports iOS standalone Home Screen installation with a custom brand icon, theme-matched status bar, and notch/Home Indicator safe-area spacing.
+
+### Prerequisites
+- The production app is running on port `5001` (via `./install.sh` or `pm2 start ecosystem.config.cjs`).
+- Your iPhone can reach the app via either:
+  - **Anywhere (recommended):** Your permanent Cloudflare Tunnel HTTPS URL (e.g., `https://budget.yourdomain.com`).
+  - **Same Wi-Fi only:** `http://<your-mac-ip>:5001` (find your Mac's IP with `ipconfig getifaddr en0`).
+
+### Steps on iPhone
+1. Open **Safari** on your iPhone and navigate to your Budget Master URL.
+2. Tap the **Share** button (square with an upward arrow) at the bottom of Safari.
+3. Scroll down and tap **Add to Home Screen**.
+4. Confirm the name (**Budget Master**) and tap **Add**.
+
+> **Note:** Budget Master always connects live to your server (no offline caching) so balances and transactions are never stale. After running `./update.sh`, simply reopen or refresh the app on your iPhone—you only need to re-add the shortcut if the server URL changes.

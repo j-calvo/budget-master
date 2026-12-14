@@ -137,6 +137,10 @@
   --foreground: #F8FAFC;
 }
 
+html {
+  scroll-padding-bottom: calc(6rem + env(safe-area-inset-bottom, 0px));
+}
+
 body {
   background-color: var(--background);
   color: var(--foreground);
@@ -146,7 +150,27 @@ body {
                     radial-gradient(circle at bottom left, var(--bg-radial-2), transparent 400px);
   background-attachment: fixed;
   min-height: 100vh;
+  min-height: 100dvh;
   overflow-x: hidden;
+}
+
+/* iOS Safe-Area Utilities */
+@utility pt-safe {
+  padding-top: env(safe-area-inset-top, 0px);
+}
+
+@utility pb-safe {
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+}
+
+@utility mobile-nav-safe {
+  bottom: max(1rem, env(safe-area-inset-bottom, 0px));
+  left: max(1rem, env(safe-area-inset-left, 0px));
+  right: max(1rem, env(safe-area-inset-right, 0px));
+}
+
+@utility main-pb-safe {
+  padding-bottom: calc(6rem + env(safe-area-inset-bottom, 0px));
 }
 
 /* Glassmorphism & Luxury Utilities */
