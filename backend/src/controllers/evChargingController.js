@@ -1,4 +1,5 @@
 const prisma = require('../db');
+const { validateEvLogPayload } = require('../utils/evValidation');
 
 // GET /api/ev-charging
 exports.getEvLogs = async (req, res) => {
@@ -19,19 +20,16 @@ exports.getEvLogs = async (req, res) => {
 exports.createEvLog = async (req, res) => {
   try {
     const familyId = req.user.familyId;
-    const { date, billingPeriod, kwh, note } = req.body;
+    const { data, error } = validateEvLogPayload(req.body);
 
-    if (!date || !billingPeriod || kwh === undefined) {
-      return res.status(400).json({ error: 'Missing required fields: date, billingPeriod, kwh' });
+    if (error) {
+      return res.status(400).json({ error });
     }
 
     const record = await prisma.evChargingLog.create({
       data: {
         familyId,
-        date: new Date(date),
-        billingPeriod,
-        kwh: parseFloat(kwh),
-        note: note || null,
+        ...data,
       }
     });
 
@@ -56,16 +54,14 @@ exports.updateEvLog = async (req, res) => {
       return res.status(404).json({ error: 'Record not found or unauthorized' });
     }
 
-    const { date, billingPeriod, kwh, note } = req.body;
+    const { data, error } = validateEvLogPayload(req.body, existing);
+    if (error) {
+      return res.status(400).json({ error });
+    }
 
     const record = await prisma.evChargingLog.update({
       where: { id },
-      data: {
-        date: date !== undefined ? new Date(date) : existing.date,
-        billingPeriod: billingPeriod !== undefined ? billingPeriod : existing.billingPeriod,
-        kwh: kwh !== undefined ? parseFloat(kwh) : existing.kwh,
-        note: note !== undefined ? note : existing.note,
-      }
+      data,
     });
 
     res.json(record);
