@@ -195,19 +195,21 @@ model LoanPayment {
 }
 
 model Setting {
-  id              String   @id @default(uuid())
-  familyId        String   @unique
-  defaultCurrency String   @default("USD")
-  language        String   @default("en-US")
-  fontFamily      String   @default("Outfit")
-  payFrequency    String   @default("monthly")
-  payDay          Int      @default(15)
-  payDay2         Int?     // For twice a month
-  payDayOfWeek    Int?     // For weekly (0-6)
-  budgetStartDay  Int      @default(1)
-  theme           String   @default("light")
-  createdAt       DateTime @default(now())
-  updatedAt       DateTime @updatedAt
+  id                   String   @id @default(uuid())
+  familyId             String   @unique
+  defaultCurrency      String   @default("USD")
+  language             String   @default("en-US")
+  fontFamily           String   @default("Outfit")
+  payFrequency         String   @default("monthly")
+  payDay               Int      @default(15)
+  payDay2              Int?     // For twice a month
+  payDayOfWeek         Int?     // For weekly (0-6)
+  budgetStartDay       Int      @default(1)
+  theme                String   @default("light")
+  evBatteryCapacityKwh Float?   // Usable EV battery capacity in kWh
+  evDefaultTargetSoc   Int      @default(90) // Default target charge %
+  createdAt            DateTime @default(now())
+  updatedAt            DateTime @updatedAt
   
   family Family @relation(fields: [familyId], references: [id], onDelete: Cascade)
 }
@@ -333,9 +335,10 @@ model ServiceConsumption {
   nise            String?                          // Service ID (e.g., 28053358)
   meterNumber     String?                          // e.g., 1266824
   invoiceNumber   String?                          // Bill/invoice ID (e.g., 116903557)
-  billingPeriod   String                           // e.g., "04-2026", "05-2026" (MM-YYYY)
-  readingDate     DateTime                         // Date of bill reading/issue (e.g. 24-MAY-2026)
-  dueDate         DateTime                         // Payment due date (e.g., 12-MAY-2026)
+  billingPeriod       String                           // e.g., "04-2026", "05-2026" (MM-YYYY)
+  previousReadingDate DateTime?                        // Date of previous meter reading (FECHA FACTURA ANTERIOR)
+  readingDate         DateTime                         // Date of bill reading/issue (e.g. 24-MAY-2026)
+  dueDate             DateTime                         // Payment due date (e.g., 12-MAY-2026)
   
   // Consumption stats
   previousReading Float?
@@ -363,8 +366,13 @@ model EvChargingLog {
   id            String   @id @default(uuid())
   familyId      String
   date          DateTime                    // Date of the charging session
-  billingPeriod String                      // MM-YYYY — links to the ServiceConsumption record
+  billingPeriod String?                     // Legacy optional MM-YYYY fallback; matched dynamically by bill dates
   kwh           Float                       // kWh added during this session
+  odometer      Float?                      // Vehicle odometer reading in km at charging point
+  startSoc      Float?                      // Battery State of Charge (%) before charging (0-100)
+  endSoc        Float?                      // Battery State of Charge (%) after charging (0-100)
+  chargeType    String   @default("home")   // "home" or "public"
+  directCost    Float?                      // Optional actual CRC cost paid at a public charger
   note          String?                     // Optional note (e.g., "trip to beach")
   createdAt     DateTime @default(now())
   updatedAt     DateTime @updatedAt

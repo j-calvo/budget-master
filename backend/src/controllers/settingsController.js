@@ -1,4 +1,5 @@
 const prisma = require('../db');
+const { buildSettingsUpdateData } = require('../utils/evValidation');
 
 
 exports.getSettings = async (req, res) => {
@@ -37,24 +38,22 @@ exports.getSettings = async (req, res) => {
 
 exports.updateSettings = async (req, res) => {
   try {
-    const { 
-      defaultCurrency, language, theme, fontFamily, budgetStartDay, 
-      payFrequency, payDay, payDay2, payDayOfWeek 
-    } = req.body;
-    
+    const existing = await prisma.setting.findUnique({
+      where: { familyId: req.user.familyId }
+    });
+
+    if (!existing) {
+      return res.status(404).json({ error: 'Settings not found' });
+    }
+
+    const { data, error } = buildSettingsUpdateData(req.body, existing);
+    if (error) {
+      return res.status(400).json({ error });
+    }
+
     const settings = await prisma.setting.update({
       where: { familyId: req.user.familyId },
-      data: { 
-        defaultCurrency, 
-        language, 
-        theme, 
-        fontFamily, 
-        budgetStartDay: parseInt(budgetStartDay) || 1, 
-        payFrequency, 
-        payDay: parseInt(payDay) || 1, 
-        payDay2: payDay2 ? parseInt(payDay2) : null, 
-        payDayOfWeek: (payDayOfWeek !== null && payDayOfWeek !== undefined) ? parseInt(payDayOfWeek) : null 
-      }
+      data,
     });
     res.json(settings);
   } catch (error) {
