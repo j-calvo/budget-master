@@ -1,29 +1,7 @@
 const prisma = require('../db');
 const { execFile } = require('child_process');
 const fs = require('fs');
-const path = require('path');
-
-// Helper to convert DD-MMM-YYYY Spanish date string to JS Date
-function parseSpanishDate(dateStr) {
-  if (!dateStr) return null;
-  const parts = dateStr.trim().split('-');
-  if (parts.length !== 3) return null;
-  
-  const day = parseInt(parts[0], 10);
-  const monthAbbr = parts[1].toUpperCase();
-  const year = parseInt(parts[2], 10);
-
-  const months = {
-    'ENE': 0, 'FEB': 1, 'MAR': 2, 'ABR': 3, 'MAY': 4, 'JUN': 5,
-    'JUL': 6, 'AGO': 7, 'SET': 8, 'SEP': 8, 'OCT': 9, 'NOV': 10, 'DIC': 11
-  };
-
-  const month = months[monthAbbr];
-  if (month === undefined) return null;
-
-  // Use noon to avoid standard timezone offset shifts
-  return new Date(year, month, day, 12, 0, 0);
-}
+const { normalizeCalendarDate, parseCnflInvoiceText } = require('../utils/cnflParser');
 
 // GET /api/service-consumption
 exports.getConsumptions = async (req, res) => {
@@ -51,6 +29,7 @@ exports.createConsumption = async (req, res) => {
       meterNumber,
       invoiceNumber,
       billingPeriod,
+      previousReadingDate,
       readingDate,
       dueDate,
       previousReading,
@@ -66,7 +45,9 @@ exports.createConsumption = async (req, res) => {
       isPaid
     } = req.body;
 
-    if (!billingPeriod || !readingDate || !dueDate || consumption === undefined || !amount) {
+    const normalizedReadingDate = normalizeCalendarDate(readingDate);
+    const normalizedDueDate = normalizeCalendarDate(dueDate);
+    if (!billingPeriod || !normalizedReadingDate || !normalizedDueDate || consumption === undefined || !amount) {
       return res.status(400).json({ error: 'Missing required consumption log fields' });
     }
 
@@ -79,8 +60,9 @@ exports.createConsumption = async (req, res) => {
         meterNumber: meterNumber || null,
         invoiceNumber: invoiceNumber || null,
         billingPeriod,
-        readingDate: new Date(readingDate),
-        dueDate: new Date(dueDate),
+        previousReadingDate: normalizeCalendarDate(previousReadingDate),
+        readingDate: normalizedReadingDate,
+        dueDate: normalizedDueDate,
         previousReading: previousReading !== undefined ? parseFloat(previousReading) : null,
         currentReading: currentReading !== undefined ? parseFloat(currentReading) : null,
         consumption: parseFloat(consumption),
@@ -123,6 +105,7 @@ exports.updateConsumption = async (req, res) => {
       meterNumber,
       invoiceNumber,
       billingPeriod,
+      previousReadingDate,
       readingDate,
       dueDate,
       previousReading,
@@ -147,8 +130,9 @@ exports.updateConsumption = async (req, res) => {
         meterNumber: meterNumber !== undefined ? meterNumber : existing.meterNumber,
         invoiceNumber: invoiceNumber !== undefined ? invoiceNumber : existing.invoiceNumber,
         billingPeriod: billingPeriod !== undefined ? billingPeriod : existing.billingPeriod,
-        readingDate: readingDate !== undefined ? new Date(readingDate) : existing.readingDate,
-        dueDate: dueDate !== undefined ? new Date(dueDate) : existing.dueDate,
+        previousReadingDate: previousReadingDate !== undefined ? normalizeCalendarDate(previousReadingDate) : existing.previousReadingDate,
+        readingDate: readingDate !== undefined ? (normalizeCalendarDate(readingDate) || existing.readingDate) : existing.readingDate,
+        dueDate: dueDate !== undefined ? (normalizeCalendarDate(dueDate) || existing.dueDate) : existing.dueDate,
         previousReading: previousReading !== undefined ? parseFloat(previousReading) : existing.previousReading,
         currentReading: currentReading !== undefined ? parseFloat(currentReading) : existing.currentReading,
         consumption: consumption !== undefined ? parseFloat(consumption) : existing.consumption,
@@ -224,71 +208,7 @@ exports.parseInvoicePdf = async (req, res) => {
       }
 
       try {
-        const text = stdout;
-        const result = {
-          serviceType: 'electricity',
-          provider: 'CNFL',
-          currency: 'CRC',
-          unit: 'kWh'
-        };
-
-        // 1. Invoice & NISE
-        const invoiceNiseRegex = /\b(11\d{7})\b.*\b(\d{8})\b/;
-        const invoiceNiseMatch = text.match(invoiceNiseRegex);
-        if (invoiceNiseMatch) {
-          result.invoiceNumber = invoiceNiseMatch[1];
-          result.nise = invoiceNiseMatch[2];
-        }
-
-        // 2. Dates line
-        const datesLineRegex = /¢\s*[\d,.]+\s+(\d+)\s+(\d{1,2}-[A-Z]{3}-\d{4})\s+(\d{1,2}-[A-Z]{3}-\d{4})\s+(\d{1,2}-[A-Z]{3}-\d{4})\s+(\d{1,2}-[A-Z]{3}-\d{4})/;
-        const datesLineMatch = text.match(datesLineRegex);
-        if (datesLineMatch) {
-          result.readingDate = parseSpanishDate(datesLineMatch[2]); // FECHA FACTURA ACTUAL
-        }
-
-        // 3. Readings & Consumption
-        const readingsRegex = /\s*(\d+)\s+([\d,.]+)\s+¢\s*[\d,.]+\s+(\d+)\s+(\d+)\s+(\d+)\s+(NO ESTIMADA|ESTIMADA)/;
-        const readingsMatch = text.match(readingsRegex);
-        if (readingsMatch) {
-          result.consumption = parseInt(readingsMatch[1], 10);
-          result.currentReading = parseInt(readingsMatch[3], 10);
-          result.previousReading = parseInt(readingsMatch[4], 10);
-        }
-
-        // 4. Billing period (MM-YYYY)
-        const periodRegex = /\b(\d{2}-\d{4})\b/;
-        const periodMatch = text.match(periodRegex);
-        if (periodMatch) {
-          result.billingPeriod = periodMatch[1];
-        }
-
-        // 5. Cost breakdowns using specific codes
-        const energyMatch = text.match(/\b1\s+ENERGÍA\s+¢\s*([\d,.]+)/);
-        result.energyCost = energyMatch ? parseFloat(energyMatch[1].replace(/,/g, '')) : null;
-
-        const publicLightingMatch = text.match(/\b6\s+ALUMBRADO PÚBLICO\s+¢\s*([\d,.]+)/);
-        result.publicLighting = publicLightingMatch ? parseFloat(publicLightingMatch[1].replace(/,/g, '')) : null;
-
-        const taxMatch = text.match(/IVG\s+IMPUESTO VALOR AGREGADO\s+¢\s*([\d,.]+)/);
-        result.tax = taxMatch ? parseFloat(taxMatch[1].replace(/,/g, '')) : null;
-
-        const firefightersMatch = text.match(/TRB\s+TRIBUTO BOMBEROS\s+¢\s*([\d,.]+)/);
-        result.otherCharges = firefightersMatch ? parseFloat(firefightersMatch[1].replace(/,/g, '')) : null;
-
-        // 6. Due Date
-        const dueDateRegex = /TRIBUTO BOMBEROS.*\s+(\d{1,2}-[A-Z]{3}-\d{4})\b/;
-        const dueDateMatch = text.match(dueDateRegex);
-        if (dueDateMatch) {
-          result.dueDate = parseSpanishDate(dueDateMatch[1]);
-        }
-
-        // 7. Total Amount
-        const totalAmountRegex = /TOTAL POR PAGAR[\s\S]*?¢\s*([\d,.]+)/i;
-        const totalAmountMatch = text.match(totalAmountRegex);
-        if (totalAmountMatch) {
-          result.amount = parseFloat(totalAmountMatch[1].replace(/,/g, ''));
-        }
+        const result = parseCnflInvoiceText(stdout);
 
         cleanup();
         res.json(result);
