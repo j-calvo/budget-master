@@ -296,3 +296,12 @@ body {
     color: #FFFFFF !important;
   }
 }
+
+/* Native modal dialog scroll containment */
+dialog:modal {
+  overscroll-behavior: contain;
+}
+dialog::backdrop {
+  overflow: hidden;
+  overscroll-behavior: contain;
+}

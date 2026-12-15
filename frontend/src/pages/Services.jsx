@@ -4,20 +4,67 @@ import { useTranslation } from 'react-i18next';
 import { useSettings } from '../context/SettingsContext';
 import { formatCurrency } from '../lib/currencyUtils';
 import AmountInput from '../components/AmountInput';
+import EvConfigBar from '../components/EvConfigBar';
+import EvSessionModal from '../components/EvSessionModal';
+import { analyzeEvData, toCalendarDay } from '../lib/evUtils';
 import { 
   BarChart, Bar, LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, 
   Legend, PieChart, Pie, Cell 
 } from 'recharts';
 import { 
-  Zap, Upload, FileText, Calendar, DollarSign, Award, ChevronRight, Edit3, Trash2, CheckCircle, 
-  AlertCircle, RefreshCw, Plus, X, Eye, Car
+  Zap, Upload, Calendar, Edit3, Trash2, AlertCircle, RefreshCw, Plus, X, Car
 } from 'lucide-react';
 
 const API_URL = '/service-consumption';
 
+function formatDisplayDate(value, locale) {
+  const day = toCalendarDay(value);
+  if (!day) return '-';
+  return new Date(`${day}T12:00:00Z`).toLocaleDateString(locale || 'en-US');
+}
+
+function EfficiencyTooltip({ active, payload, label, t, locale }) {
+  if (!active || !payload || !payload.length) return null;
+  const point = payload[0]?.payload;
+  if (!point) return null;
+  return (
+    <div
+      style={{
+        backgroundColor: 'rgba(15,23,42,0.95)',
+        backdropFilter: 'blur(12px)',
+        border: '1px solid rgba(212,175,55,0.25)',
+        borderRadius: '12px',
+        padding: '10px 14px',
+        boxShadow: '0 10px 25px -5px rgba(0,0,0,0.5)',
+      }}
+    >
+      <div className="text-[10px] text-slate-400 uppercase tracking-widest mb-1.5 flex items-center justify-between gap-3">
+        <span>{formatDisplayDate(label, locale)}</span>
+        <span className={point.chargeType === 'public' ? 'text-sky-400 font-bold' : 'text-gold-400 font-bold'}>
+          {point.chargeType === 'public' ? t('Public') : t('Home')}
+        </span>
+      </div>
+      <div className="text-sm font-mono font-bold text-white">
+        {`${point.kwhPer100Km} kWh/100km`}
+      </div>
+      <div className="text-xs text-emerald-400 font-mono mt-0.5">
+        {`${point.kmPerKwh} km/kWh`}
+      </div>
+      <div className="text-[11px] text-slate-300 mt-1.5 space-y-0.5 border-t border-white/10 pt-1.5">
+        <div>{`${t('Distance')}: +${point.deltaKm.toLocaleString(locale || 'en-US')} km`}</div>
+        {(point.startSoc != null || point.endSoc != null) && (
+          <div>
+            {`${t('Battery %')}: ${point.startSoc != null ? `${point.startSoc}%` : '?'} → ${point.endSoc != null ? `${point.endSoc}%` : '?'}`}
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
 export default function Services() {
   const { t } = useTranslation();
-  const { settings, currencies } = useSettings();
+  const { settings, updateSettings, currencies } = useSettings();
   
   // Tab navigation
   const [activeTab, setActiveTab] = useState('utilities');
@@ -36,12 +83,6 @@ export default function Services() {
   const [isEvLoading, setIsEvLoading] = useState(true);
   const [showEvModal, setShowEvModal] = useState(false);
   const [editingEvLog, setEditingEvLog] = useState(null);
-  const [evFormData, setEvFormData] = useState({
-    date: '',
-    billingPeriod: '',
-    kwh: '',
-    note: ''
-  });
   
   // Modal states for Utilities
   const [showModal, setShowModal] = useState(false);
@@ -53,6 +94,7 @@ export default function Services() {
     meterNumber: '',
     invoiceNumber: '',
     billingPeriod: '',
+    previousReadingDate: '',
     readingDate: '',
     dueDate: '',
     previousReading: '',
@@ -108,6 +150,7 @@ export default function Services() {
       meterNumber: logs[0]?.meterNumber || '',
       invoiceNumber: '',
       billingPeriod: '',
+      previousReadingDate: '',
       readingDate: new Date().toISOString().split('T')[0],
       dueDate: new Date(Date.now() + 14 * 24 * 60 * 60 * 1000).toISOString().split('T')[0],
       previousReading: '',
@@ -135,8 +178,9 @@ export default function Services() {
       meterNumber: log.meterNumber || '',
       invoiceNumber: log.invoiceNumber || '',
       billingPeriod: log.billingPeriod || '',
-      readingDate: log.readingDate ? new Date(log.readingDate).toISOString().split('T')[0] : '',
-      dueDate: log.dueDate ? new Date(log.dueDate).toISOString().split('T')[0] : '',
+      previousReadingDate: toCalendarDay(log.previousReadingDate) || '',
+      readingDate: toCalendarDay(log.readingDate) || '',
+      dueDate: toCalendarDay(log.dueDate) || '',
       previousReading: log.previousReading !== null ? log.previousReading : '',
       currentReading: log.currentReading !== null ? log.currentReading : '',
       consumption: log.consumption !== null ? log.consumption : '',
@@ -177,6 +221,7 @@ export default function Services() {
     try {
       const payload = {
         ...formData,
+        previousReadingDate: formData.previousReadingDate || null,
         previousReading: formData.previousReading !== '' ? parseFloat(formData.previousReading) : undefined,
         currentReading: formData.currentReading !== '' ? parseFloat(formData.currentReading) : undefined,
         consumption: parseFloat(formData.consumption),
@@ -253,8 +298,9 @@ export default function Services() {
         invoiceNumber: parsed.invoiceNumber || '',
         nise: parsed.nise || prev.nise || '',
         billingPeriod: parsed.billingPeriod || '',
-        readingDate: parsed.readingDate ? new Date(parsed.readingDate).toISOString().split('T')[0] : '',
-        dueDate: parsed.dueDate ? new Date(parsed.dueDate).toISOString().split('T')[0] : '',
+        previousReadingDate: toCalendarDay(parsed.previousReadingDate) || '',
+        readingDate: toCalendarDay(parsed.readingDate) || '',
+        dueDate: toCalendarDay(parsed.dueDate) || '',
         previousReading: parsed.previousReading !== undefined && parsed.previousReading !== null ? parsed.previousReading.toString() : '',
         currentReading: parsed.currentReading !== undefined && parsed.currentReading !== null ? parsed.currentReading.toString() : '',
         consumption: parsed.consumption !== undefined && parsed.consumption !== null ? parsed.consumption.toString() : '',
@@ -279,23 +325,11 @@ export default function Services() {
   // ── EV Charging Session Handlers ──
   const handleOpenAddEvModal = () => {
     setEditingEvLog(null);
-    setEvFormData({
-      date: new Date().toISOString().split('T')[0],
-      billingPeriod: '',
-      kwh: '',
-      note: ''
-    });
     setShowEvModal(true);
   };
 
   const handleOpenEditEvModal = (evLog) => {
     setEditingEvLog(evLog);
-    setEvFormData({
-      date: evLog.date ? new Date(evLog.date).toISOString().split('T')[0] : '',
-      billingPeriod: evLog.billingPeriod || '',
-      kwh: evLog.kwh !== null && evLog.kwh !== undefined ? evLog.kwh.toString() : '',
-      note: evLog.note || ''
-    });
     setShowEvModal(true);
   };
 
@@ -309,72 +343,38 @@ export default function Services() {
     }
   };
 
-  const handleEvSubmit = async (e) => {
-    e.preventDefault();
-    try {
-      const payload = {
-        date: new Date(evFormData.date).toISOString(),
-        billingPeriod: evFormData.billingPeriod,
-        kwh: parseFloat(evFormData.kwh),
-        note: evFormData.note || null
-      };
-
-      if (editingEvLog) {
-        await api.put(`/ev-charging/${editingEvLog.id}`, payload);
-      } else {
-        await api.post('/ev-charging', payload);
-      }
-
-      setShowEvModal(false);
-      fetchEvLogs();
-    } catch (err) {
-      console.error('Failed to save EV log:', err);
-    }
-  };
-
-  const handleEvDateChange = (dateVal) => {
-    if (!dateVal) return;
-    const parts = dateVal.split('-'); // [YYYY, MM, DD]
-    if (parts.length === 3) {
-      const year = parts[0];
-      const month = parts[1];
-      setEvFormData(prev => ({
-        ...prev,
-        date: dateVal,
-        billingPeriod: `${month}-${year}`
-      }));
+  const handleEvSubmit = async (payload) => {
+    if (editingEvLog) {
+      await api.put(`/ev-charging/${editingEvLog.id}`, payload);
     } else {
-      setEvFormData(prev => ({
-        ...prev,
-        date: dateVal
-      }));
+      await api.post('/ev-charging', payload);
     }
+    setShowEvModal(false);
+    fetchEvLogs();
   };
 
-  // ── Year Filtering Logic ──
-  const availableYears = useMemo(() => {
-    const years = new Set();
-    logs.forEach(l => {
-      if (l.billingPeriod) {
-        const parts = l.billingPeriod.split('-');
-        const yr = parts.length > 1 ? parts[1] : parts[0];
-        if (yr && yr.length === 4) years.add(yr);
-      } else if (l.readingDate) {
-        years.add(new Date(l.readingDate).getFullYear().toString());
-      }
-    });
-    evLogs.forEach(l => {
-      if (l.billingPeriod) {
-        const parts = l.billingPeriod.split('-');
-        const yr = parts.length > 1 ? parts[1] : parts[0];
-        if (yr && yr.length === 4) years.add(yr);
-      } else if (l.date) {
-        years.add(new Date(l.date).getFullYear().toString());
-      }
-    });
-    years.add(new Date().getFullYear().toString());
-    return Array.from(years).sort((a, b) => b.localeCompare(a));
-  }, [logs, evLogs]);
+  // ── EV Matching, Efficiency & Year Filtering ──
+  const evAnalysis = useMemo(
+    () =>
+      analyzeEvData({
+        evLogs,
+        serviceLogs: logs,
+        selectedYear,
+        evBatteryCapacityKwh: settings?.evBatteryCapacityKwh,
+      }),
+    [evLogs, logs, selectedYear, settings?.evBatteryCapacityKwh]
+  );
+
+  const {
+    filteredSessions: filteredEvLogs,
+    stats: evStats,
+    homeSummaryByPeriod: evSummaryByPeriod,
+    efficiencyChartData,
+    allocationChartData: evAllocationChartData,
+    costChartData: evCostChartData,
+    latestOdometer,
+    availableYears,
+  } = evAnalysis;
 
   const filteredLogs = useMemo(() => {
     if (selectedYear === 'ALL') return logs;
@@ -385,26 +385,11 @@ export default function Services() {
         return yr === selectedYear;
       }
       if (l.readingDate) {
-        return new Date(l.readingDate).getFullYear().toString() === selectedYear;
+        return toCalendarDay(l.readingDate)?.slice(0, 4) === selectedYear;
       }
       return true;
     });
   }, [logs, selectedYear]);
-
-  const filteredEvLogs = useMemo(() => {
-    if (selectedYear === 'ALL') return evLogs;
-    return evLogs.filter(l => {
-      if (l.billingPeriod) {
-        const parts = l.billingPeriod.split('-');
-        const yr = parts.length > 1 ? parts[1] : parts[0];
-        return yr === selectedYear;
-      }
-      if (l.date) {
-        return new Date(l.date).getFullYear().toString() === selectedYear;
-      }
-      return true;
-    });
-  }, [evLogs, selectedYear]);
 
   // ── Metrics Calculation ──
   const stats = useMemo(() => {
@@ -463,88 +448,6 @@ export default function Services() {
       { name: t('Firefighters Tax'), value: Math.round(totalOther / count) }
     ].filter(item => item.value > 0);
   }, [filteredLogs, t]);
-
-  // ── EV Calculations ──
-  const evSummaryByPeriod = useMemo(() => {
-    const summary = {};
-    filteredEvLogs.forEach(log => {
-      const period = log.billingPeriod;
-      if (!summary[period]) {
-        summary[period] = { kwh: 0, sessions: 0 };
-      }
-      summary[period].kwh += log.kwh || 0;
-      summary[period].sessions += 1;
-    });
-    return summary;
-  }, [filteredEvLogs]);
-
-  const evStats = useMemo(() => {
-    let totalEvKwh = 0;
-    let totalEvSessions = filteredEvLogs.length;
-    let totalEstCost = 0;
-    let shareSum = 0;
-    let shareCount = 0;
-
-    filteredEvLogs.forEach(log => {
-      totalEvKwh += log.kwh || 0;
-    });
-
-    // Calculate estimated cost and share per period
-    const periods = Object.keys(evSummaryByPeriod);
-    periods.forEach(period => {
-      const evKwh = evSummaryByPeriod[period].kwh;
-      // Find electricity bill for this period
-      const elecBill = filteredLogs.find(l => l.serviceType === 'electricity' && l.billingPeriod === period);
-      if (elecBill && elecBill.consumption > 0) {
-        const rate = elecBill.amount / elecBill.consumption;
-        totalEstCost += evKwh * rate;
-        shareSum += (evKwh / elecBill.consumption) * 100;
-        shareCount += 1;
-      }
-    });
-
-    const avgEvShare = shareCount > 0 ? shareSum / shareCount : 0;
-
-    return { totalEvKwh, totalEvSessions, avgEvShare, totalEstCost };
-  }, [filteredEvLogs, filteredLogs, evSummaryByPeriod]);
-
-  const evAllocationChartData = useMemo(() => {
-    const electricityBills = filteredLogs.filter(l => l.serviceType === 'electricity');
-    return [...electricityBills]
-      .reverse()
-      .map(bill => {
-        const period = bill.billingPeriod;
-        const totalKwh = bill.consumption || 0;
-        const evInfo = evSummaryByPeriod[period];
-        const evKwh = evInfo ? evInfo.kwh : 0;
-        const houseKwh = Math.max(0, totalKwh - evKwh);
-        return {
-          period,
-          EV: evKwh,
-          House: houseKwh,
-        };
-      });
-  }, [filteredLogs, evSummaryByPeriod]);
-
-  const evCostChartData = useMemo(() => {
-    const electricityBills = filteredLogs.filter(l => l.serviceType === 'electricity');
-    return [...electricityBills]
-      .reverse()
-      .map(bill => {
-        const period = bill.billingPeriod;
-        const totalBill = bill.amount || 0;
-        const totalKwh = bill.consumption || 0;
-        const evInfo = evSummaryByPeriod[period];
-        const evKwh = evInfo ? evInfo.kwh : 0;
-        const rate = totalKwh > 0 ? totalBill / totalKwh : 0;
-        const evCost = evKwh * rate;
-        return {
-          period,
-          evCost: parseFloat(evCost.toFixed(2)),
-          totalBill,
-        };
-      });
-  }, [filteredLogs, evSummaryByPeriod]);
 
   const PIE_COLORS = ['#d4af37', '#0ea5e9', '#f43f5e', '#a855f7'];
 
@@ -921,10 +824,10 @@ export default function Services() {
                                )}
                              </td>
                              <td className="py-4 px-6 text-slate-400 text-xs font-medium">
-                               {log.readingDate ? new Date(log.readingDate).toLocaleDateString(settings?.language || 'en-US') : '-'}
+                               {formatDisplayDate(log.readingDate, settings?.language)}
                              </td>
                              <td className="py-4 px-6 text-slate-400 text-xs font-medium">
-                               {log.dueDate ? new Date(log.dueDate).toLocaleDateString(settings?.language || 'en-US') : '-'}
+                               {formatDisplayDate(log.dueDate, settings?.language)}
                              </td>
                              <td className="py-4 px-6 text-center">
                                <button
@@ -971,7 +874,9 @@ export default function Services() {
 
       {/* ── Tab 2: EV Charging Sessions ── */}
       {activeTab === 'ev' && (
-        <>
+        <div className="space-y-8">
+          <EvConfigBar settings={settings} onSave={updateSettings} />
+
           {/* Empty State */}
           {evLogs.length === 0 && !isEvLoading && (
             <div 
@@ -987,7 +892,7 @@ export default function Services() {
               <p className="text-sm text-slate-400 max-w-sm mx-auto mb-4">
                 {t('Track individual charging sessions to split costs from your electricity bills.')}
               </p>
-              <button className="btn-gold px-5 py-2 text-xs font-semibold flex items-center gap-1">
+              <button type="button" className="btn-gold px-5 py-2 text-xs font-semibold flex items-center gap-1">
                 <Plus className="w-4 h-4 text-brand-900" />
                 {t('Add EV Session')}
               </button>
@@ -1001,38 +906,88 @@ export default function Services() {
           ) : evLogs.length > 0 && (
             <div className="space-y-8 animate-in fade-in duration-500">
               
-              {/* EV Metrics Cards */}
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
+              {/* EV Metrics Cards (6 cards) */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
                 <div className="glass-card p-6 border-brand-600/30 relative overflow-hidden flex flex-col justify-between group">
                   <div className="absolute top-0 right-0 w-24 h-24 bg-gold-500/5 rounded-full blur-xl -z-10 group-hover:bg-gold-500/10 transition-all"></div>
                   <div>
                     <span className="text-[10px] font-bold text-slate-400 uppercase tracking-widest">{t('Energy Charged (kWh)')}</span>
                     <p className="text-3xl font-light font-serif text-white tracking-wide mt-2">
-                      {evStats.totalEvKwh.toLocaleString(settings?.language || 'en-US')} <span className="text-sm font-sans font-medium text-slate-400">kWh</span>
+                      {evStats.totalEvKwh.toLocaleString(settings?.language || 'en-US', { maximumFractionDigits: 1 })} <span className="text-sm font-sans font-medium text-slate-400">kWh</span>
                     </p>
-                    <p className="text-[10px] text-slate-500 font-medium mt-1 uppercase tracking-wider">{t('Accumulated charging')}</p>
+                    <p className="text-[10px] text-slate-500 font-medium mt-1 uppercase tracking-wider">
+                      {evStats.publicEvKwh > 0
+                        ? `${t('Home')}: ${evStats.homeEvKwh.toFixed(1)} · ${t('Public')}: ${evStats.publicEvKwh.toFixed(1)}`
+                        : t('Accumulated charging')}
+                    </p>
                   </div>
                 </div>
 
                 <div className="glass-card p-6 border-brand-600/30 relative overflow-hidden flex flex-col justify-between group">
                   <div className="absolute top-0 right-0 w-24 h-24 bg-sky-500/5 rounded-full blur-xl -z-10 group-hover:bg-sky-500/10 transition-all"></div>
                   <div>
-                    <span className="text-[10px] font-bold text-slate-400 uppercase tracking-widest">{t('EV Charging Sessions')}</span>
+                    <span className="text-[10px] font-bold text-slate-400 uppercase tracking-widest">{t('Distance Tracked')}</span>
                     <p className="text-3xl font-light font-serif text-white tracking-wide mt-2">
-                      {evStats.totalEvSessions} <span className="text-sm font-sans font-medium text-slate-400">{t('sessions')}</span>
+                      {evStats.totalDistanceKm > 0
+                        ? (
+                          <>
+                            {evStats.totalDistanceKm.toLocaleString(settings?.language || 'en-US', { maximumFractionDigits: 1 })} <span className="text-sm font-sans font-medium text-slate-400">{'km'}</span>
+                          </>
+                        )
+                        : '—'}
                     </p>
-                    <p className="text-[10px] text-slate-500 font-medium mt-1 uppercase tracking-wider">{t('Total charges logged')}</p>
+                    <p className="text-[10px] text-slate-500 font-medium mt-1 uppercase tracking-wider">
+                      {`${evStats.totalEvSessions} ${t('sessions')}`}
+                    </p>
                   </div>
                 </div>
 
                 <div className="glass-card p-6 border-brand-600/30 relative overflow-hidden flex flex-col justify-between group">
                   <div className="absolute top-0 right-0 w-24 h-24 bg-emerald-500/5 rounded-full blur-xl -z-10 group-hover:bg-emerald-500/10 transition-all"></div>
                   <div>
+                    <span className="text-[10px] font-bold text-slate-400 uppercase tracking-widest">{t('Avg Efficiency')}</span>
+                    <p className="text-3xl font-light font-serif text-white tracking-wide mt-2">
+                      {evStats.avgKwhPer100Km != null
+                        ? (
+                          <>
+                            {evStats.avgKwhPer100Km.toFixed(1)} <span className="text-sm font-sans font-medium text-slate-400">{'kWh/100km'}</span>
+                          </>
+                        )
+                        : '—'}
+                    </p>
+                    <p className="text-[10px] text-slate-500 font-medium mt-1 uppercase tracking-wider">
+                      {evStats.avgKmPerKwh != null
+                        ? `${evStats.avgKmPerKwh.toFixed(2)} km/kWh`
+                        : t('Add odometer readings to calculate')}
+                    </p>
+                  </div>
+                </div>
+
+                <div className="glass-card p-6 border-brand-600/30 relative overflow-hidden flex flex-col justify-between group">
+                  <div className="absolute top-0 right-0 w-24 h-24 bg-amber-500/5 rounded-full blur-xl -z-10 group-hover:bg-amber-500/10 transition-all"></div>
+                  <div>
+                    <span className="text-[10px] font-bold text-slate-400 uppercase tracking-widest">{t('Avg Cost / km')}</span>
+                    <p className="text-3xl font-light font-serif text-white tracking-wide mt-2">
+                      {evStats.avgCostPerKm != null
+                        ? formatCurrency(evStats.avgCostPerKm, 'CRC', currencies, settings?.language)
+                        : '—'}
+                    </p>
+                    <p className="text-[10px] text-slate-500 font-medium mt-1 uppercase tracking-wider">
+                      {evStats.avgCostPerKm != null
+                        ? `${formatCurrency(evStats.avgCostPerKm * 100, 'CRC', currencies, settings?.language)} / 100 km`
+                        : t('Based on matched bills')}
+                    </p>
+                  </div>
+                </div>
+
+                <div className="glass-card p-6 border-brand-600/30 relative overflow-hidden flex flex-col justify-between group">
+                  <div className="absolute top-0 right-0 w-24 h-24 bg-cyan-500/5 rounded-full blur-xl -z-10 group-hover:bg-cyan-500/10 transition-all"></div>
+                  <div>
                     <span className="text-[10px] font-bold text-slate-400 uppercase tracking-widest">{t('Avg EV Share')}</span>
                     <p className="text-3xl font-light font-serif text-white tracking-wide mt-2">
                       {evStats.avgEvShare.toFixed(1)} <span className="text-sm font-sans font-medium text-slate-400">%</span>
                     </p>
-                    <p className="text-[10px] text-slate-500 font-medium mt-1 uppercase tracking-wider">{t('of total electricity')}</p>
+                    <p className="text-[10px] text-slate-500 font-medium mt-1 uppercase tracking-wider">{t('of home electricity bills')}</p>
                   </div>
                 </div>
 
@@ -1043,7 +998,13 @@ export default function Services() {
                     <p className="text-3xl font-light font-serif text-white tracking-wide mt-2">
                       {formatCurrency(evStats.totalEstCost, 'CRC', currencies, settings?.language)}
                     </p>
-                    <p className="text-[10px] text-slate-500 font-medium mt-1 uppercase tracking-wider">{t('Based on linked bills')}</p>
+                    <p className="text-[10px] text-slate-500 font-medium mt-1 uppercase tracking-wider">
+                      {evStats.avgChargingEfficiencyPct != null
+                        ? `${t('Charging Efficiency')}: ${evStats.avgChargingEfficiencyPct.toFixed(1)}%`
+                        : evStats.publicDirectCost > 0
+                          ? `${t('Home')} + ${t('Public')}`
+                          : t('Based on linked bills')}
+                    </p>
                   </div>
                 </div>
               </div>
@@ -1098,6 +1059,47 @@ export default function Services() {
                   </div>
                 </div>
 
+                {/* Chart 3: Vehicle Efficiency Trend (Full Width) */}
+                <div className="glass-card p-6 h-[340px] flex flex-col relative overflow-hidden group lg:col-span-2">
+                  <div className="absolute -top-24 -right-24 w-64 h-64 bg-emerald-500/5 rounded-full blur-3xl pointer-events-none transition-colors group-hover:bg-emerald-500/10" />
+                  <h2 className="text-lg font-serif text-white mb-6 relative z-10 flex items-center gap-2">
+                    <div className="w-1 h-5 bg-emerald-400 rounded-full" />
+                    {`${t('Vehicle Efficiency Trend')} (kWh / 100 km)`}
+                  </h2>
+                  <div className="flex-1 min-h-0 relative z-10">
+                    {efficiencyChartData.length > 0 ? (
+                      <ResponsiveContainer width="100%" height="100%">
+                        <LineChart data={efficiencyChartData} margin={{ top: 10, right: 20, left: -10, bottom: 5 }}>
+                          <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="rgba(148,163,184,0.08)" />
+                          <XAxis
+                            dataKey="date"
+                            axisLine={false}
+                            tickLine={false}
+                            tick={{ fill: '#64748b', fontSize: 10 }}
+                            tickFormatter={(val) => formatDisplayDate(val, settings?.language)}
+                            dy={10}
+                          />
+                          <YAxis axisLine={false} tickLine={false} tick={{ fill: '#64748b', fontSize: 10 }} />
+                          <Tooltip content={<EfficiencyTooltip t={t} locale={settings?.language} />} />
+                          <Line
+                            name="kWh / 100 km"
+                            type="monotone"
+                            dataKey="kwhPer100Km"
+                            stroke="#10b981"
+                            strokeWidth={2.5}
+                            dot={{ r: 4, stroke: '#10b981', strokeWidth: 1 }}
+                            activeDot={{ r: 6 }}
+                          />
+                        </LineChart>
+                      </ResponsiveContainer>
+                    ) : (
+                      <div className="flex bg-brand-900/40 border border-brand-600/30 rounded-xl justify-center items-center h-full text-slate-400 font-serif italic text-sm px-4 text-center">
+                        {t('Log at least two sessions with odometer readings to see your efficiency trend.')}
+                      </div>
+                    )}
+                  </div>
+                </div>
+
               </div>
 
               {/* EV Charging Ledger */}
@@ -1113,49 +1115,121 @@ export default function Services() {
                   <table className="w-full text-left border-collapse">
                     <thead>
                       <tr className="border-b border-brand-600/20 text-[10px] font-bold text-slate-400 uppercase tracking-widest bg-brand-950/20">
-                        <th className="py-4 px-6">{t('Session Date')}</th>
-                        <th className="py-4 px-6">{t('Billing Period')}</th>
-                        <th className="py-4 px-6">{t('Energy Charged (kWh)')}</th>
-                        <th className="py-4 px-6">{t('Est. EV Cost')}</th>
-                        <th className="py-4 px-6">{t('Note (optional)')}</th>
-                        <th className="py-4 px-6 text-right">{t('Actions')}</th>
+                        <th className="py-4 px-5">{t('Session Date')}</th>
+                        <th className="py-4 px-5">{t('Source / Period')}</th>
+                        <th className="py-4 px-5">{t('Energy Charged (kWh)')}</th>
+                        <th className="py-4 px-5">{t('Odometer (km)')}</th>
+                        <th className="py-4 px-5">{t('Battery %')}</th>
+                        <th className="py-4 px-5">{t('Efficiency')}</th>
+                        <th className="py-4 px-5">{t('Cost')}</th>
+                        <th className="py-4 px-5">{t('Note (optional)')}</th>
+                        <th className="py-4 px-5 text-right">{t('Actions')}</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-brand-850/30">
                       {filteredEvLogs.map(evLog => {
-                        const elecBill = logs.find(log => log.serviceType === 'electricity' && log.billingPeriod === evLog.billingPeriod);
-                        const rate = elecBill && elecBill.consumption > 0 ? elecBill.amount / elecBill.consumption : 0;
-                        const estCost = evLog.kwh * rate;
-                        const currency = elecBill ? elecBill.currency : 'CRC';
+                        const currency = evLog.matchedBill ? evLog.matchedBill.currency : 'CRC';
 
                         return (
                           <tr key={evLog.id} className="hover:bg-brand-900/20 transition-colors group">
-                            <td className="py-4 px-6 text-slate-200 text-sm font-medium">
-                              {evLog.date ? new Date(evLog.date).toLocaleDateString(settings?.language || 'en-US') : '-'}
+                            <td className="py-4 px-5 text-slate-200 text-sm font-medium whitespace-nowrap">
+                              {formatDisplayDate(evLog.date, settings?.language)}
                             </td>
-                            <td className="py-4 px-6 font-mono font-bold text-slate-200 text-sm">{evLog.billingPeriod}</td>
-                            <td className="py-4 px-6 text-slate-200 text-sm font-medium">
+                            <td className="py-4 px-5 whitespace-nowrap">
+                              {evLog.matchStatus === 'public' ? (
+                                <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider bg-sky-500/15 text-sky-300 border border-sky-500/30">
+                                  {t('Public')}
+                                </span>
+                              ) : evLog.matchStatus === 'matched' ? (
+                                <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-mono font-bold bg-gold-500/10 text-gold-300 border border-gold-500/25">
+                                  {evLog.effectivePeriod}
+                                </span>
+                              ) : evLog.matchStatus === 'pending' ? (
+                                <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider bg-amber-500/15 text-amber-300 border border-amber-500/30">
+                                  {t('Pending bill')}
+                                </span>
+                              ) : (
+                                <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider bg-slate-500/15 text-slate-400 border border-slate-500/25">
+                                  {t('No bill')}
+                                </span>
+                              )}
+                            </td>
+                            <td className="py-4 px-5 text-slate-200 text-sm font-medium whitespace-nowrap">
                               {evLog.kwh.toLocaleString(settings?.language || 'en-US')} <span className="text-xs text-slate-500 font-normal">kWh</span>
                             </td>
-                            <td className="py-4 px-6 font-serif text-white text-base">
-                              {estCost > 0 
-                                ? formatCurrency(estCost, currency, currencies, settings?.language)
-                                : '-'
-                              }
+                            <td className="py-4 px-5 text-slate-200 text-sm font-mono whitespace-nowrap">
+                              {evLog.odometer != null ? (
+                                <div>
+                                  <span>{evLog.odometer.toLocaleString(settings?.language || 'en-US')}</span>
+                                  {evLog.deltaKm != null && (
+                                    <div className="text-[10px] text-emerald-400 font-semibold mt-0.5">
+                                      {`+${evLog.deltaKm.toLocaleString(settings?.language || 'en-US')} km`}
+                                    </div>
+                                  )}
+                                </div>
+                              ) : (
+                                <span className="text-slate-500">-</span>
+                              )}
                             </td>
-                            <td className="py-4 px-6 text-slate-400 text-xs font-serif italic">{evLog.note || '-'}</td>
-                            <td className="py-4 px-6 text-right">
+                            <td className="py-4 px-5 text-slate-200 text-xs font-mono whitespace-nowrap">
+                              {evLog.startSoc != null || evLog.endSoc != null ? (
+                                <div>
+                                  <span>
+                                    {evLog.startSoc != null ? `${evLog.startSoc}%` : '—'} {'→'} {evLog.endSoc != null ? `${evLog.endSoc}%` : '—'}
+                                  </span>
+                                  {evLog.chargingEfficiencyPct != null && (
+                                    <div className="text-[10px] text-slate-400 mt-0.5">
+                                      {`${evLog.chargingEfficiencyPct.toFixed(0)}% ${t('eff.')}`}
+                                    </div>
+                                  )}
+                                </div>
+                              ) : (
+                                <span className="text-slate-500">-</span>
+                              )}
+                            </td>
+                            <td className="py-4 px-5 text-slate-200 text-xs font-mono whitespace-nowrap">
+                              {evLog.kwhPer100Km != null ? (
+                                <div>
+                                  <span className="font-semibold text-white">{`${evLog.kwhPer100Km.toFixed(1)} kWh/100km`}</span>
+                                  <div className="text-[10px] text-emerald-400 mt-0.5">
+                                    {`${evLog.kmPerKwh.toFixed(2)} km/kWh`}
+                                  </div>
+                                </div>
+                              ) : (
+                                <span className="text-slate-500">-</span>
+                              )}
+                            </td>
+                            <td className="py-4 px-5 font-serif text-white text-base whitespace-nowrap">
+                              {evLog.sessionCost != null ? (
+                                <div>
+                                  <span>{formatCurrency(evLog.sessionCost, currency, currencies, settings?.language)}</span>
+                                  {evLog.costPerKm != null && (
+                                    <div className="text-[10px] font-sans text-gold-400 mt-0.5">
+                                      {`${formatCurrency(evLog.costPerKm, currency, currencies, settings?.language)}/km`}
+                                    </div>
+                                  )}
+                                </div>
+                              ) : (
+                                <span className="text-slate-500">-</span>
+                              )}
+                            </td>
+                            <td className="py-4 px-5 text-slate-400 text-xs font-serif italic max-w-[180px] truncate" title={evLog.note || ''}>
+                              {evLog.note || '-'}
+                            </td>
+                            <td className="py-4 px-5 text-right whitespace-nowrap">
                               <div className="flex justify-end gap-2.5 opacity-80 group-hover:opacity-100 transition-opacity">
                                 <button 
-                                  onClick={() => handleOpenEditEvLog(evLog)} 
-                                  className="text-slate-400 hover:text-gold-400 transition-colors p-1 active:scale-90"
+                                  type="button"
+                                  onClick={() => handleOpenEditEvModal(evLog)} 
+                                  className="text-slate-400 hover:text-gold-400 transition-colors p-1 active:scale-90 cursor-pointer"
                                   title={t('Edit')}
                                 >
                                   <Edit3 className="w-4 h-4" />
                                 </button>
                                 <button 
+                                  type="button"
                                   onClick={() => handleDeleteEvLog(evLog.id)} 
-                                  className="text-slate-400 hover:text-rose-400 transition-colors p-1 active:scale-90"
+                                  className="text-slate-400 hover:text-rose-400 transition-colors p-1 active:scale-90 cursor-pointer"
                                   title={t('Delete')}
                                 >
                                   <Trash2 className="w-4 h-4" />
@@ -1172,7 +1246,7 @@ export default function Services() {
 
             </div>
           )}
-        </>
+        </div>
       )}
 
       {/* ── Add / Edit Modal for Service logs ── */}
@@ -1352,6 +1426,15 @@ export default function Services() {
               {/* Group 4: Dates & Paid status */}
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
                 <div>
+                  <label className="block text-[10px] font-bold text-slate-400 mb-1.5 uppercase tracking-wider">{t('Previous Reading Date')}</label>
+                  <input 
+                    type="date" 
+                    value={formData.previousReadingDate} 
+                    onChange={e => setFormData({ ...formData, previousReadingDate: e.target.value })} 
+                    className="w-full p-2.5 bg-brand-900/50 border border-brand-600/50 rounded-lg outline-none text-white transition-all text-sm" 
+                  />
+                </div>
+                <div>
                   <label className="block text-[10px] font-bold text-slate-400 mb-1.5 uppercase tracking-wider">{t('Reading Date')}</label>
                   <input 
                     required 
@@ -1371,18 +1454,19 @@ export default function Services() {
                     className="w-full p-2.5 bg-brand-900/50 border border-brand-600/50 rounded-lg outline-none text-white transition-all text-sm" 
                   />
                 </div>
-                <div className="flex items-center gap-3 pt-4 sm:pt-6 pl-2">
-                  <label className="relative inline-flex items-center cursor-pointer group">
-                    <input 
-                      type="checkbox" 
-                      checked={formData.isPaid} 
-                      onChange={e => setFormData({ ...formData, isPaid: e.target.checked })} 
-                      className="sr-only peer" 
-                    />
-                    <div className="w-9 h-5 bg-brand-800 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full rtl:peer-checked:after:-translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:start-[2px] after:bg-slate-400 after:border-slate-400 after:border after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-gold-500/80 peer-checked:after:bg-white peer-checked:after:border-white"></div>
-                  </label>
-                  <span className="text-xs font-bold text-slate-300 uppercase tracking-wider">{t('Mark as Paid')}</span>
-                </div>
+              </div>
+
+              <div className="flex items-center gap-3 pl-1">
+                <label className="relative inline-flex items-center cursor-pointer group">
+                  <input 
+                    type="checkbox" 
+                    checked={formData.isPaid} 
+                    onChange={e => setFormData({ ...formData, isPaid: e.target.checked })} 
+                    className="sr-only peer" 
+                  />
+                  <div className="w-9 h-5 bg-brand-800 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full rtl:peer-checked:after:-translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:start-[2px] after:bg-slate-400 after:border-slate-400 after:border after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-gold-500/80 peer-checked:after:bg-white peer-checked:after:border-white"></div>
+                </label>
+                <span className="text-xs font-bold text-slate-300 uppercase tracking-wider">{t('Mark as Paid')}</span>
               </div>
 
               {/* Group 5: Costs Breakdown Detail */}
@@ -1463,94 +1547,15 @@ export default function Services() {
       )}
 
       {/* ── EV Add / Edit Modal ── */}
-      {showEvModal && (
-        <div className="fixed inset-0 bg-brand-900/80 backdrop-blur-md flex items-center justify-center p-4 z-50 animate-in fade-in duration-200">
-          <div className="glass-card p-8 w-full max-w-md shadow-2xl border-white/10 relative overflow-hidden">
-            <div className="absolute top-0 right-0 w-32 h-32 bg-gold-500/10 rounded-full blur-2xl -z-10 mix-blend-screen"></div>
-            
-            <div className="flex justify-between items-center mb-6">
-              <h2 className="text-2xl font-serif text-white tracking-wide relative">
-                {editingEvLog ? t('Edit EV Session') : t('Add EV Session')}
-                <span className="absolute -bottom-2 left-0 w-12 h-[2px] bg-gold-500/50"></span>
-              </h2>
-              <button 
-                onClick={() => setShowEvModal(false)}
-                className="text-slate-400 hover:text-white transition-colors p-1 rounded-full hover:bg-white/5 cursor-pointer"
-              >
-                <X className="w-5 h-5" />
-              </button>
-            </div>
-            
-            <form onSubmit={handleEvSubmit} className="space-y-5">
-              
-              <div>
-                <label className="block text-[10px] font-bold text-slate-400 mb-1.5 uppercase tracking-wider">{t('Session Date')}</label>
-                <input 
-                  required 
-                  type="date" 
-                  value={evFormData.date} 
-                  onChange={e => handleEvDateChange(e.target.value)} 
-                  className="w-full p-2.5 bg-brand-900/50 border border-brand-600/50 rounded-lg outline-none text-white transition-all text-sm" 
-                />
-              </div>
-
-              <div>
-                <label className="block text-[10px] font-bold text-slate-400 mb-1.5 uppercase tracking-wider">{t('Billing Period')}</label>
-                <input 
-                  required 
-                  type="text" 
-                  value={evFormData.billingPeriod} 
-                  onChange={e => setEvFormData({ ...evFormData, billingPeriod: e.target.value })} 
-                  className="w-full p-2.5 bg-brand-900/50 border border-brand-600/50 rounded-lg outline-none text-white transition-all text-sm font-mono" 
-                  placeholder="MM-YYYY (e.g. 05-2026)" 
-                />
-              </div>
-
-              <div>
-                <label className="block text-[10px] font-bold text-slate-400 mb-1.5 uppercase tracking-wider">{t('Energy Charged (kWh)')}</label>
-                <input 
-                  required
-                  type="number" 
-                  step="any"
-                  value={evFormData.kwh} 
-                  onChange={e => setEvFormData({ ...evFormData, kwh: e.target.value })} 
-                  className="w-full p-2.5 bg-brand-900/50 border border-brand-600/50 rounded-lg outline-none text-white transition-all text-sm font-mono" 
-                  placeholder="0.00" 
-                />
-              </div>
-
-              <div>
-                <label className="block text-[10px] font-bold text-slate-400 mb-1.5 uppercase tracking-wider">{t('Note (optional)')}</label>
-                <input 
-                  type="text" 
-                  value={evFormData.note} 
-                  onChange={e => setEvFormData({ ...evFormData, note: e.target.value })} 
-                  className="w-full p-2.5 bg-brand-900/50 border border-brand-600/50 rounded-lg outline-none text-white transition-all text-sm font-serif" 
-                  placeholder="e.g. trip to beach" 
-                />
-              </div>
-
-              {/* Action Buttons */}
-              <div className="flex justify-end gap-3 mt-8 pt-4 border-t border-brand-600/30">
-                <button 
-                  type="button" 
-                  onClick={() => setShowEvModal(false)} 
-                  className="px-4 py-2 text-xs text-slate-400 hover:text-white transition-colors cursor-pointer"
-                >
-                  {t('Cancel')}
-                </button>
-                <button 
-                  type="submit" 
-                  className="btn-gold px-6 py-2 text-xs font-semibold cursor-pointer"
-                >
-                  {t('Save Log')}
-                </button>
-              </div>
-
-            </form>
-          </div>
-        </div>
-      )}
+      <EvSessionModal
+        isOpen={showEvModal}
+        editingEvLog={editingEvLog}
+        defaultTargetSoc={settings?.evDefaultTargetSoc ?? 90}
+        latestOdometer={latestOdometer}
+        allEvLogs={evLogs}
+        onClose={() => setShowEvModal(false)}
+        onSubmit={handleEvSubmit}
+      />
 
     </div>
   );
