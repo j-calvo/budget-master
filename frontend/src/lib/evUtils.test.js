@@ -44,6 +44,24 @@ test('matchEvSessionsToBills infers start date from prior bill when previousRead
   assert.equal(map.get('s2').effectivePeriod, '05-2026');
 });
 
+test('matchEvSessionsToBills does not trap a migrated late-month session on earliest bill after readingDate', () => {
+  const earliestOnly = [
+    { id: 'b1', serviceType: 'electricity', billingPeriod: '04-2026', previousReadingDate: null, readingDate: '2026-04-24T12:00:00.000Z', consumption: 400, amount: 36000, currency: 'CRC' },
+  ];
+  const twoBills = [
+    ...earliestOnly,
+    { id: 'b2', serviceType: 'electricity', billingPeriod: '05-2026', previousReadingDate: null, readingDate: '2026-05-25T12:00:00.000Z', consumption: 400, amount: 36000, currency: 'CRC' },
+  ];
+  const migratedLateSession = [
+    { id: 'late', date: '2026-04-28T12:00:00.000Z', billingPeriod: '04-2026', kwh: 25, chargeType: 'home' },
+  ];
+
+  // When 05-2026 exists, 2026-04-28 must match 05-2026, not 04-2026
+  assert.equal(matchEvSessionsToBills(migratedLateSession, twoBills).get('late').effectivePeriod, '05-2026');
+  // When only 04-2026 exists, 2026-04-28 must be pending, not trapped on 04-2026
+  assert.equal(matchEvSessionsToBills(migratedLateSession, earliestOnly).get('late').matchStatus, 'pending');
+});
+
 test('analyzeEvData computes SoC-adjusted efficiency, telescope cancellation, charging loss, and skipped-odometer accumulation', () => {
   const sessions = [
     { id: 's1', date: '2026-04-01T12:00:00.000Z', kwh: 30, odometer: 10000, startSoc: 45, endSoc: 90, chargeType: 'home' },

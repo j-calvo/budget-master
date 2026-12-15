@@ -134,7 +134,7 @@ function EvSessionForm({
   const errorId = `${idPrefix}-error`;
 
   return (
-    <div className="glass-card p-6 sm:p-8 w-full max-w-md shadow-2xl border border-white/10 relative overflow-hidden">
+    <div className="glass-card p-6 sm:p-8 w-full max-w-md shadow-2xl border border-white/10 relative max-h-[90dvh] overflow-y-auto custom-scrollbar">
       <div className="absolute top-0 right-0 w-32 h-32 bg-gold-500/10 rounded-full blur-2xl -z-10 mix-blend-screen" />
 
       <div className="flex justify-between items-center mb-6">
@@ -180,7 +180,7 @@ function EvSessionForm({
             <label
               className={`flex items-center justify-center gap-1.5 py-2 px-3 rounded-lg text-xs font-semibold cursor-pointer transition-all ${
                 chargeType === 'public'
-                  ? 'bg-sky-500 text-brand-900 shadow-sm'
+                  ? 'bg-sky-500 text-white shadow-sm'
                   : 'text-slate-300 hover:text-white'
               }`}
             >
@@ -263,7 +263,7 @@ function EvSessionForm({
             placeholder={
               latestOdometer != null
                 ? `${t('Last')}: ${latestOdometer.toLocaleString()} km`
-                : 'e.g. 18420'
+                : '18420'
             }
           />
           {showOdometerWarning && (
@@ -298,7 +298,7 @@ function EvSessionForm({
                 }}
                 aria-invalid={Boolean(validationError)}
                 className="w-full p-2.5 pr-7 bg-brand-900/50 border border-brand-600/50 rounded-lg text-white transition-all text-sm font-mono focus-visible:outline-2 focus-visible:outline-gold-500"
-                placeholder="e.g. 35"
+                placeholder="35"
               />
               <span className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-500 text-xs font-bold">%</span>
             </div>
@@ -423,7 +423,7 @@ export default function EvSessionModal({
       ref={dialogRef}
       aria-labelledby={titleId}
       onClose={onClose}
-      className="bg-transparent p-4 m-auto max-w-md w-full overflow-visible backdrop:bg-brand-900/80 backdrop:backdrop-blur-md"
+      className="bg-transparent p-4 m-auto max-w-md w-full backdrop:bg-brand-900/80 backdrop:backdrop-blur-md"
     >
       {isOpen && (
         <EvSessionForm

@@ -119,7 +119,7 @@ export default function EvConfigBar({ settings, onSave }) {
                 setCapacity(e.target.value);
                 setError(null);
               }}
-              placeholder="e.g. 64"
+              placeholder="64"
               className="w-full p-2 bg-brand-900/50 border border-brand-600/50 rounded-lg text-white text-sm font-mono focus-visible:outline-2 focus-visible:outline-gold-500"
             />
           </div>

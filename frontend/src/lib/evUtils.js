@@ -75,7 +75,11 @@ export function matchEvSessionsToBills(evLogs = [], serviceLogs = []) {
             break;
           }
         } else {
-          const legacyPeriodMatch = Boolean(session.billingPeriod && session.billingPeriod === win.bill.billingPeriod);
+          const legacyPeriodMatch = Boolean(
+            session.billingPeriod &&
+            session.billingPeriod === win.bill.billingPeriod &&
+            sessionDay <= win.endDay
+          );
           const windowMatch = sessionDay <= win.endDay && sessionDay > subtractDays(win.endDay, 35);
           if (legacyPeriodMatch || windowMatch) {
             matched = win.bill;
